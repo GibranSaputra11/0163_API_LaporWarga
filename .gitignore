@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+
+# Environment variables (jangan pernah upload kredensial ke GitHub)
+.env
+.env.local
+.env.*.local
+
+# File upload lokal
+uploads/
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.vercel
