@@ -1,6 +1,11 @@
 const { Op } = require("sequelize");
 const db = require("../models");
-const { resolveFotoUrl } = require("../services/storageService");
+const { saveFoto, deleteFoto, resolveFotoUrl } = require("../services/storageService");
+const {
+  validateJudul,
+  validatePatokanLokasi,
+  validateDeskripsi
+} = require("../utils/validator");
 
 const Laporan = db.Laporan;
 const Kategori = db.Kategori;
@@ -263,10 +268,208 @@ async function getDetailLaporan(req, res) {
   }
 }
 
+async function createLaporan(req, res) {
+  let uploadedFotoUrl = null;
+  try {
+    const { judul, kategori_id, patokan_lokasi, deskripsi } = req.body || {};
+
+    const vJudul = validateJudul(judul);
+    if (!vJudul.valid) return res.status(400).json({ message: vJudul.message });
+
+    const vLokasi = validatePatokanLokasi(patokan_lokasi);
+    if (!vLokasi.valid) return res.status(400).json({ message: vLokasi.message });
+
+    const vDeskripsi = validateDeskripsi(deskripsi, "Deskripsi masalah");
+    if (!vDeskripsi.valid) return res.status(400).json({ message: vDeskripsi.message });
+
+    const kategoriId = Number(kategori_id);
+    if (!Number.isInteger(kategoriId) || kategoriId <= 0) {
+      return res.status(400).json({ message: "Kategori masalah wajib dipilih." });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({
+        message: "Foto bukti laporan wajib diunggah (format JPG atau PNG)."
+      });
+    }
+
+    const kategori = await Kategori.findByPk(kategoriId);
+    if (!kategori) {
+      return res.status(404).json({ message: "Kategori masalah tidak ditemukan." });
+    }
+
+    uploadedFotoUrl = await saveFoto(req.file);
+
+    const created = await Laporan.create({
+      user_id: req.user.user_id,
+      kategori_id: kategoriId,
+      judul: vJudul.value,
+      patokan_lokasi: vLokasi.value,
+      deskripsi: vDeskripsi.value,
+      foto_url: uploadedFotoUrl,
+      status: "MENUNGGU"
+    });
+
+    const fullLaporan = await Laporan.findByPk(created.laporan_id, {
+      include: [
+        { model: Kategori, as: "kategori", attributes: ["kategori_id", "nama_kategori"] },
+        { model: User, as: "pelapor", attributes: ["user_id", "username"] },
+        { model: Voting, as: "voting", attributes: ["voting_id", "user_id"] }
+      ]
+    });
+
+    return res.status(201).json({
+      message: "Laporan berhasil dikirim.",
+      data: formatLaporanRingkas(req, fullLaporan, req.user.user_id)
+    });
+  } catch (error) {
+    if (uploadedFotoUrl) {
+      await deleteFoto(uploadedFotoUrl);
+    }
+    return res.status(500).json({
+      message: "Terjadi kesalahan saat mengirim laporan.",
+      error: error.message
+    });
+  }
+}
+
+async function updateLaporan(req, res) {
+  let newUploadedFotoUrl = null;
+  try {
+    const laporanId = Number(req.params.id);
+    if (!Number.isInteger(laporanId) || laporanId <= 0) {
+      return res.status(400).json({ message: "ID laporan tidak valid." });
+    }
+
+    const laporan = await Laporan.findByPk(laporanId);
+    if (!laporan) {
+      return res.status(404).json({ message: "Laporan tidak ditemukan." });
+    }
+
+    if (laporan.user_id !== req.user.user_id) {
+      return res.status(403).json({
+        message: "Anda tidak memiliki izin untuk mengubah laporan milik pengguna lain."
+      });
+    }
+
+    if (laporan.status !== "MENUNGGU") {
+      return res.status(403).json({
+        message: "Laporan tidak dapat diubah karena status sudah tidak Menunggu."
+      });
+    }
+
+    const { judul, kategori_id, patokan_lokasi, deskripsi } = req.body || {};
+
+    const vJudul = validateJudul(judul);
+    if (!vJudul.valid) return res.status(400).json({ message: vJudul.message });
+
+    const vLokasi = validatePatokanLokasi(patokan_lokasi);
+    if (!vLokasi.valid) return res.status(400).json({ message: vLokasi.message });
+
+    const vDeskripsi = validateDeskripsi(deskripsi, "Deskripsi masalah");
+    if (!vDeskripsi.valid) return res.status(400).json({ message: vDeskripsi.message });
+
+    const kategoriId = Number(kategori_id);
+    if (!Number.isInteger(kategoriId) || kategoriId <= 0) {
+      return res.status(400).json({ message: "Kategori masalah wajib dipilih." });
+    }
+
+    const kategori = await Kategori.findByPk(kategoriId);
+    if (!kategori) {
+      return res.status(404).json({ message: "Kategori masalah tidak ditemukan." });
+    }
+
+    const oldFotoUrl = laporan.foto_url;
+    if (req.file) {
+      newUploadedFotoUrl = await saveFoto(req.file);
+    }
+
+    await laporan.update({
+      kategori_id: kategoriId,
+      judul: vJudul.value,
+      patokan_lokasi: vLokasi.value,
+      deskripsi: vDeskripsi.value,
+      foto_url: newUploadedFotoUrl || oldFotoUrl
+    });
+
+    if (newUploadedFotoUrl && oldFotoUrl) {
+      await deleteFoto(oldFotoUrl);
+    }
+
+    const updated = await Laporan.findByPk(laporanId, {
+      include: [
+        { model: Kategori, as: "kategori", attributes: ["kategori_id", "nama_kategori"] },
+        { model: User, as: "pelapor", attributes: ["user_id", "username"] },
+        { model: Voting, as: "voting", attributes: ["voting_id", "user_id"] }
+      ]
+    });
+
+    return res.status(200).json({
+      message: "Perubahan laporan berhasil disimpan.",
+      data: formatLaporanRingkas(req, updated, req.user.user_id)
+    });
+  } catch (error) {
+    if (newUploadedFotoUrl) {
+      await deleteFoto(newUploadedFotoUrl);
+    }
+    return res.status(500).json({
+      message: "Terjadi kesalahan saat mengubah laporan.",
+      error: error.message
+    });
+  }
+}
+
+async function deleteLaporan(req, res) {
+  try {
+    const laporanId = Number(req.params.id);
+    if (!Number.isInteger(laporanId) || laporanId <= 0) {
+      return res.status(400).json({ message: "ID laporan tidak valid." });
+    }
+
+    const laporan = await Laporan.findByPk(laporanId);
+    if (!laporan) {
+      return res.status(404).json({ message: "Laporan tidak ditemukan." });
+    }
+
+    const isPakDukuh = req.user.peran === "PAK_DUKUH";
+    if (!isPakDukuh) {
+      if (laporan.user_id !== req.user.user_id) {
+        return res.status(403).json({
+          message: "Anda tidak memiliki izin untuk menghapus laporan milik pengguna lain."
+        });
+      }
+      if (laporan.status !== "MENUNGGU") {
+        return res.status(403).json({
+          message: "Laporan tidak dapat dihapus karena status sudah tidak Menunggu."
+        });
+      }
+    }
+
+    const oldFotoUrl = laporan.foto_url;
+    await laporan.destroy();
+
+    if (oldFotoUrl) {
+      await deleteFoto(oldFotoUrl);
+    }
+
+    return res.status(200).json({
+      message: isPakDukuh ? "Laporan spam berhasil dihapus." : "Laporan berhasil dihapus."
+    });
+  } catch (error) {
+    return res.status(500).json({
+      message: "Terjadi kesalahan saat menghapus laporan.",
+      error: error.message
+    });
+  }
+}
+
 module.exports = {
   formatLaporanRingkas,
   formatLaporanDetail,
   getAllLaporan,
   getLaporanSaya,
-  getDetailLaporan
+  getDetailLaporan,
+  createLaporan,
+  updateLaporan,
+  deleteLaporan
 };
