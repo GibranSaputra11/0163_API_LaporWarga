@@ -67,7 +67,9 @@ Berikut adalah linimasa pengembangan proyek backend **LaporWarga** berdasarkan r
 
 - **Inisialisasi & Konfigurasi Lingkungan** (`f5c9ce2`, `59d096e`, `be119ed`): Initial setup Express.js + Sequelize, konfigurasi dual-environment PostgreSQL lokal (`development`) & Supabase (`production`), `.env.example`, `vercel.json`, dan entry point server kompatibel lokal & Vercel.
 - **Pemodelan Basis Data & Seeder** (`e05432d`, `171bf2b`, `71280eb`, `2e6ba0b`): Implementasi 6 model Sequelize (`user`, `kategori`, `laporan`, `tindak_lanjut`, `komentar`, `voting`) lengkap dengan relasi dan `ON DELETE CASCADE` sesuai Kamus Data SRS, serta seeder 4 kategori bawaan & akun `PAK_DUKUH`.
-- **Sistem Autentikasi, JWT & RBAC** (`86029ca`, `5d02c43`, `2c055c4`): Implementasi middleware verifikasi JWT (`authMiddleware`), middleware otorisasi peran (`roleMiddleware`), endpoint `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh`, `GET /api/auth/me`, serta smoke test otomatis (`npm test`).
+- **Sistem Autentikasi, JWT & RBAC** (`86029ca`, `5d02c43`, `2c055c4`, `6b67c7d`, `b0da2a4`): Implementasi middleware verifikasi JWT (`authMiddleware`), middleware otorisasi peran (`roleMiddleware`), endpoint `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh`, `GET /api/auth/me`, validator input terpusat (nomor telepon Indonesia, larangan simbol berbahaya, minimal kata), serta smoke test otomatis (`npm test`).
+- **Penyimpanan Foto Dual-Driver & Upload Multer** (`0754284`, `604157f`): Implementasi validasi berkas gambar JPG/PNG (maks. 5 MB) melalui Multer *memory storage* serta layanan penyimpanan dual-driver (`local` di folder `uploads/` untuk pengujian lokal dan `supabase` untuk deployment Vercel).
+- **API Kategori & Manajemen Laporan Warga** (`86aed7c`, `10b878b`, `e65cec2`, `7d70139`, `cb9a849`): Implementasi daftar 4 kategori (`GET /api/kategori`), Beranda publik dengan pencarian kata kunci, filter kategori & pengurutan (`GET /api/laporan`), daftar laporan pribadi beserta ringkasan 4 status (`GET /api/laporan/saya`), detail laporan publik (`GET /api/laporan/:id`), buat laporan dengan foto (`POST /api/laporan`), edit khusus status `MENUNGGU` (`PUT /api/laporan/:id`), hapus laporan + foto (`DELETE /api/laporan/:id`), serta pengujian validasi & proteksi RBAC.
 
 ---
 
@@ -76,9 +78,10 @@ Berikut adalah linimasa pengembangan proyek backend **LaporWarga** berdasarkan r
 - [x] Inisialisasi Express, Sequelize & konfigurasi lokal/Vercel
 - [x] 6 Model Database & Relasi (`ON DELETE CASCADE`)
 - [x] Database Seeder (4 Kategori & Akun Pak Dukuh)
-- [x] Autentikasi JWT (Register, Login, Refresh Token, Profil `/me`, RBAC Middleware)
-- [ ] Dual-Driver Storage (`local` & `supabase`) + Upload Foto Multer
-- [ ] API Kategori & Manajemen Laporan Masalah (CRUDS, Beranda, Laporan Saya, Kelola, Ubah Status)
+- [x] Autentikasi JWT (Register, Login, Refresh Token, Profil `/me`, RBAC Middleware) & Validator Input Ketat
+- [x] Dual-Driver Storage (`local` & `supabase`) + Upload Foto Multer (JPG/PNG)
+- [x] API Kategori & Manajemen Laporan Masalah (Beranda, Search/Filter/Sort, Laporan Saya, Detail, Create, Edit, Delete)
+- [ ] API Kelola Laporan Pak Dukuh (Antrean Status, Detail Privat Pelapor, Ubah Status)
 - [ ] API Catatan Tindak Lanjut (1 Banner Resmi Pak Dukuh)
 - [ ] API Diskusi Komentar & Voting Upvote Toggle
 - [ ] Dokumentasi Swagger / OpenAPI (`/api-docs`) & Deployment Vercel + Supabase
