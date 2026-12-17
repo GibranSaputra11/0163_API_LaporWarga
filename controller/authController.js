@@ -1,11 +1,15 @@
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const db = require("../models");
+const {
+  validateUsername,
+  validateEmail,
+  validateNoTelepon,
+  validateAlamat,
+  validatePassword
+} = require("../utils/validator");
 
 const User = db.User;
-
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE_REGEX = /^\d{10,15}$/;
 
 function sanitizeUser(user) {
   return {
@@ -46,50 +50,23 @@ async function register(req, res) {
   try {
     const { username, email, no_telepon, alamat, password } = req.body || {};
 
-    const cleanUsername = typeof username === "string" ? username.trim() : "";
-    const cleanEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
-    const cleanTelepon = typeof no_telepon === "string" ? no_telepon.trim() : "";
-    const cleanAlamat = typeof alamat === "string" ? alamat.trim() : "";
-    const rawPassword = typeof password === "string" ? password : "";
+    const vUsername = validateUsername(username);
+    if (!vUsername.valid) return res.status(400).json({ message: vUsername.message });
 
-    if (!cleanUsername || !cleanEmail || !cleanTelepon || !cleanAlamat || !rawPassword) {
-      return res.status(400).json({
-        message: "Semua kolom wajib diisi (username, email, no_telepon, alamat, password)."
-      });
-    }
+    const vEmail = validateEmail(email);
+    if (!vEmail.valid) return res.status(400).json({ message: vEmail.message });
 
-    if (cleanUsername.length < 3 || cleanUsername.length > 30) {
-      return res.status(400).json({
-        message: "Username harus terdiri dari 3 hingga 30 karakter."
-      });
-    }
+    const vTelepon = validateNoTelepon(no_telepon);
+    if (!vTelepon.valid) return res.status(400).json({ message: vTelepon.message });
 
-    if (!EMAIL_REGEX.test(cleanEmail) || cleanEmail.length > 255) {
-      return res.status(400).json({
-        message: "Format email tidak valid."
-      });
-    }
+    const vAlamat = validateAlamat(alamat);
+    if (!vAlamat.valid) return res.status(400).json({ message: vAlamat.message });
 
-    if (!PHONE_REGEX.test(cleanTelepon)) {
-      return res.status(400).json({
-        message: "Nomor telepon harus terdiri dari 10 hingga 15 digit angka."
-      });
-    }
-
-    if (cleanAlamat.length < 5 || cleanAlamat.length > 100) {
-      return res.status(400).json({
-        message: "Alamat tempat tinggal harus terdiri dari 5 hingga 100 karakter."
-      });
-    }
-
-    if (rawPassword.length < 8) {
-      return res.status(400).json({
-        message: "Kata sandi minimal 8 karakter."
-      });
-    }
+    const vPassword = validatePassword(password);
+    if (!vPassword.valid) return res.status(400).json({ message: vPassword.message });
 
     const existingUser = await User.findOne({
-      where: { email: cleanEmail }
+      where: { email: vEmail.value }
     });
 
     if (existingUser) {
@@ -98,15 +75,14 @@ async function register(req, res) {
       });
     }
 
-    const hashedPassword = await bcrypt.hash(rawPassword, 10);
+    const hashedPassword = await bcrypt.hash(vPassword.value, 10);
 
-    // REQ-AUTH-03: Akun baru melalui registrasi publik selalu berperan sebagai WARGA
     const newUser = await User.create({
-      username: cleanUsername,
-      email: cleanEmail,
+      username: vUsername.value,
+      email: vEmail.value,
       password: hashedPassword,
-      no_telepon: cleanTelepon,
-      alamat: cleanAlamat,
+      no_telepon: vTelepon.value,
+      alamat: vAlamat.value,
       peran: "WARGA"
     });
 
@@ -126,23 +102,18 @@ async function login(req, res) {
   try {
     const { email, password } = req.body || {};
 
-    const cleanEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
-    const rawPassword = typeof password === "string" ? password : "";
+    const vEmail = validateEmail(email);
+    if (!vEmail.valid) return res.status(400).json({ message: vEmail.message });
 
-    if (!cleanEmail || !rawPassword) {
+    const rawPassword = typeof password === "string" ? password : "";
+    if (!rawPassword || !rawPassword.trim()) {
       return res.status(400).json({
         message: "Email dan kata sandi wajib diisi."
       });
     }
 
-    if (!EMAIL_REGEX.test(cleanEmail)) {
-      return res.status(400).json({
-        message: "Format email tidak valid."
-      });
-    }
-
     const user = await User.findOne({
-      where: { email: cleanEmail }
+      where: { email: vEmail.value }
     });
 
     if (!user) {
