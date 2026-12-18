@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const laporanController = require("../controller/laporanController");
 const kelolaController = require("../controller/kelolaController");
+const tindakLanjutController = require("../controller/tindakLanjutController");
 const authMiddleware = require("../middleware/authMiddleware");
 const requireRole = require("../middleware/roleMiddleware");
 const { uploadFotoSingle } = require("../middleware/uploadMiddleware");
@@ -17,6 +18,27 @@ router.patch(
   authMiddleware,
   requireRole("PAK_DUKUH"),
   kelolaController.updateStatusLaporan
+);
+
+router.post(
+  "/:id/tindak-lanjut",
+  authMiddleware,
+  requireRole("PAK_DUKUH"),
+  tindakLanjutController.createTindakLanjut
+);
+
+router.put(
+  "/:id/tindak-lanjut",
+  authMiddleware,
+  requireRole("PAK_DUKUH"),
+  tindakLanjutController.updateTindakLanjut
+);
+
+router.delete(
+  "/:id/tindak-lanjut",
+  authMiddleware,
+  requireRole("PAK_DUKUH"),
+  tindakLanjutController.deleteTindakLanjut
 );
 
 router.post(
