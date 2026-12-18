@@ -3,6 +3,7 @@ const router = express.Router();
 const laporanController = require("../controller/laporanController");
 const kelolaController = require("../controller/kelolaController");
 const tindakLanjutController = require("../controller/tindakLanjutController");
+const komentarController = require("../controller/komentarController");
 const authMiddleware = require("../middleware/authMiddleware");
 const requireRole = require("../middleware/roleMiddleware");
 const { uploadFotoSingle } = require("../middleware/uploadMiddleware");
@@ -40,6 +41,9 @@ router.delete(
   requireRole("PAK_DUKUH"),
   tindakLanjutController.deleteTindakLanjut
 );
+
+router.get("/:id/komentar", authMiddleware, komentarController.getKomentarByLaporan);
+router.post("/:id/komentar", authMiddleware, komentarController.createKomentar);
 
 router.post(
   "/",
