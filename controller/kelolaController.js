@@ -145,8 +145,58 @@ async function getDetailKelola(req, res) {
   }
 }
 
+async function updateStatusLaporan(req, res) {
+  try {
+    const laporanId = Number(req.params.id);
+    if (!Number.isInteger(laporanId) || laporanId <= 0) {
+      return res.status(400).json({ message: "ID laporan tidak valid." });
+    }
+
+    const { status } = req.body || {};
+    const vStatus = validateStatusLaporan(status);
+    if (!vStatus.valid) {
+      return res.status(400).json({ message: vStatus.message });
+    }
+
+    const laporan = await Laporan.findByPk(laporanId);
+    if (!laporan) {
+      return res.status(404).json({ message: "Laporan tidak ditemukan." });
+    }
+
+    await laporan.update({ status: vStatus.value });
+
+    const updated = await Laporan.findByPk(laporanId, {
+      include: [
+        { model: Kategori, as: "kategori", attributes: ["kategori_id", "nama_kategori"] },
+        {
+          model: User,
+          as: "pelapor",
+          attributes: ["user_id", "username", "no_telepon", "alamat"]
+        },
+        {
+          model: TindakLanjut,
+          as: "tindak_lanjut",
+          include: [{ model: User, as: "penulis", attributes: ["user_id", "username"] }]
+        },
+        { model: Voting, as: "voting", attributes: ["voting_id", "user_id"] }
+      ]
+    });
+
+    return res.status(200).json({
+      message: `Status laporan berhasil diperbarui menjadi ${vStatus.value}.`,
+      data: formatLaporanKelola(req, updated)
+    });
+  } catch (error) {
+    return res.status(500).json({
+      message: "Terjadi kesalahan saat memperbarui status laporan.",
+      error: error.message
+    });
+  }
+}
+
 module.exports = {
   formatLaporanKelola,
   getAntreanKelola,
-  getDetailKelola
+  getDetailKelola,
+  updateStatusLaporan
 };
