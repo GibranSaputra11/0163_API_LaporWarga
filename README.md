@@ -70,6 +70,7 @@ Berikut adalah linimasa pengembangan proyek backend **LaporWarga** berdasarkan r
 - **Sistem Autentikasi, JWT & RBAC** (`86029ca`, `5d02c43`, `2c055c4`, `6b67c7d`, `b0da2a4`): Implementasi middleware verifikasi JWT (`authMiddleware`), middleware otorisasi peran (`roleMiddleware`), endpoint `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh`, `GET /api/auth/me`, validator input terpusat (nomor telepon Indonesia, larangan simbol berbahaya, minimal kata), serta smoke test otomatis (`npm test`).
 - **Penyimpanan Foto Dual-Driver & Upload Multer** (`0754284`, `604157f`): Implementasi validasi berkas gambar JPG/PNG (maks. 5 MB) melalui Multer *memory storage* serta layanan penyimpanan dual-driver (`local` di folder `uploads/` untuk pengujian lokal dan `supabase` untuk deployment Vercel).
 - **API Kategori & Manajemen Laporan Warga** (`86aed7c`, `10b878b`, `e65cec2`, `7d70139`, `cb9a849`): Implementasi daftar 4 kategori (`GET /api/kategori`), Beranda publik dengan pencarian kata kunci, filter kategori & pengurutan (`GET /api/laporan`), daftar laporan pribadi beserta ringkasan 4 status (`GET /api/laporan/saya`), detail laporan publik (`GET /api/laporan/:id`), buat laporan dengan foto (`POST /api/laporan`), edit khusus status `MENUNGGU` (`PUT /api/laporan/:id`), hapus laporan + foto (`DELETE /api/laporan/:id`), serta pengujian validasi & proteksi RBAC.
+- **API Kelola Pak Dukuh, Banner Tindak Lanjut, Diskusi & Voting** (`bf9f62b`, `3dadf9f`, `11f90b9`, `51e1611`, `7f60a35`, `77d54d7`, `80f51d8`): Implementasi antrean kelola berbasis status & kontak privat pelapor (`GET /api/laporan/kelola`, `GET /api/laporan/kelola/:id`, `PATCH /api/laporan/:id/status`), pengelolaan maks. 1 banner pengumuman resmi (`POST`/`PUT`/`DELETE /api/laporan/:id/tindak-lanjut`), diskusi komentar kronologis permanen (`GET`/`POST /api/laporan/:id/komentar`), dukungan upvote toggle khusus Warga (`POST /api/laporan/:id/voting`), serta smoke test RBAC & validasi.
 
 ---
 
@@ -81,7 +82,7 @@ Berikut adalah linimasa pengembangan proyek backend **LaporWarga** berdasarkan r
 - [x] Autentikasi JWT (Register, Login, Refresh Token, Profil `/me`, RBAC Middleware) & Validator Input Ketat
 - [x] Dual-Driver Storage (`local` & `supabase`) + Upload Foto Multer (JPG/PNG)
 - [x] API Kategori & Manajemen Laporan Masalah (Beranda, Search/Filter/Sort, Laporan Saya, Detail, Create, Edit, Delete)
-- [ ] API Kelola Laporan Pak Dukuh (Antrean Status, Detail Privat Pelapor, Ubah Status)
-- [ ] API Catatan Tindak Lanjut (1 Banner Resmi Pak Dukuh)
-- [ ] API Diskusi Komentar & Voting Upvote Toggle
+- [x] API Kelola Laporan Pak Dukuh (Antrean Status, Detail Privat Pelapor, Ubah Status)
+- [x] API Catatan Tindak Lanjut (1 Banner Resmi Pak Dukuh)
+- [x] API Diskusi Komentar & Voting Upvote Toggle
 - [ ] Dokumentasi Swagger / OpenAPI (`/api-docs`) & Deployment Vercel + Supabase
