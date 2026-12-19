@@ -14,6 +14,9 @@ app.use(express.urlencoded({ extended: true }));
 // Sajikan file upload lokal saat berjalan pada mode local storage
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
+// Dokumentasi Swagger UI dapat diakses tanpa login dan tanpa koneksi database
+app.use(require("./docs/swagger"));
+
 app.get("/", (req, res) => {
   res.status(200).json({
     message: "LaporWarga REST API aktif.",
@@ -59,7 +62,7 @@ if (require.main === module && !process.env.VERCEL) {
   const port = process.env.PORT || 3000;
   app.listen(port, () => {
     console.log(`Server LaporWarga berjalan di http://localhost:${port}`);
-    console.log(`Health check: http://localhost:${port}/`);
+    console.log(`Swagger UI: http://localhost:${port}/api-docs`);
   });
 }
 
