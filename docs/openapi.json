@@ -1,0 +1,873 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "LaporWarga REST API",
+    "version": "1.0.0",
+    "description": "REST API untuk sistem LaporWarga (Pelaporan & Pemantauan Masalah Lingkungan Dusun). Daftar akun Warga melalui POST /auth/register atau masuk satu pintu (Warga / Pak Dukuh) melalui POST /auth/login, lalu salin nilai access_token ke tombol Authorize (tanpa awalan Bearer)."
+  },
+  "servers": [
+    {
+      "url": "/api",
+      "description": "Server aktif (localhost atau Vercel)"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Authentication",
+      "description": "Registrasi Warga, login satu pintu JWT, refresh token, dan profil akun"
+    },
+    {
+      "name": "Kategori",
+      "description": "Daftar 4 kategori masalah lingkungan bawaan"
+    },
+    {
+      "name": "Laporan",
+      "description": "Beranda publik, pencarian, filter, laporan saya, serta CRUD laporan dengan foto bukti"
+    },
+    {
+      "name": "Kelola (Pak Dukuh)",
+      "description": "Antrean laporan berbasis status, kontak privat pelapor, dan pembaruan status"
+    },
+    {
+      "name": "Catatan Tindak Lanjut",
+      "description": "Pengelolaan maks. 1 banner pengumuman resmi per laporan oleh Pak Dukuh"
+    },
+    {
+      "name": "Diskusi Komentar",
+      "description": "Ruang percakapan kronologis permanen pada detail laporan"
+    },
+    {
+      "name": "Voting",
+      "description": "Mekanisme toggle dukungan upvote khusus peran Warga"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "MessageResponse": {
+        "type": "object",
+        "properties": {
+          "message": { "type": "string", "example": "Operasi berhasil." }
+        }
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "user_id": { "type": "integer", "example": 2 },
+          "username": { "type": "string", "example": "Budi Santoso" },
+          "email": { "type": "string", "format": "email", "example": "budi@gmail.com" },
+          "no_telepon": { "type": "string", "example": "081234567891" },
+          "alamat": { "type": "string", "example": "Dusun Krajan, RT 02 / RW 01" },
+          "peran": { "type": "string", "enum": ["WARGA", "PAK_DUKUH"], "example": "WARGA" }
+        }
+      },
+      "PelaporPublik": {
+        "type": "object",
+        "properties": {
+          "user_id": { "type": "integer", "example": 2 },
+          "username": { "type": "string", "example": "Budi Santoso" }
+        }
+      },
+      "PelaporPrivat": {
+        "type": "object",
+        "properties": {
+          "user_id": { "type": "integer", "example": 2 },
+          "username": { "type": "string", "example": "Budi Santoso" },
+          "no_telepon": { "type": "string", "example": "081234567891" },
+          "alamat": { "type": "string", "example": "Dusun Krajan, RT 02 / RW 01" }
+        }
+      },
+      "RegisterRequest": {
+        "type": "object",
+        "required": ["username", "email", "no_telepon", "alamat", "password"],
+        "properties": {
+          "username": { "type": "string", "minLength": 3, "maxLength": 30, "example": "Budi Santoso" },
+          "email": { "type": "string", "format": "email", "example": "budi@gmail.com" },
+          "no_telepon": { "type": "string", "example": "081234567891" },
+          "alamat": { "type": "string", "minLength": 5, "maxLength": 100, "example": "Dusun Krajan, RT 02 / RW 01" },
+          "password": { "type": "string", "format": "password", "minLength": 8, "example": "12345678" }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": ["email", "password"],
+        "properties": {
+          "email": { "type": "string", "format": "email", "example": "pakdukuh@gmail.com" },
+          "password": { "type": "string", "format": "password", "example": "12345678" }
+        }
+      },
+      "RefreshRequest": {
+        "type": "object",
+        "required": ["refresh_token"],
+        "properties": {
+          "refresh_token": { "type": "string", "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." }
+        }
+      },
+      "AuthTokenResponse": {
+        "type": "object",
+        "properties": {
+          "message": { "type": "string", "example": "Login berhasil." },
+          "access_token": { "type": "string" },
+          "refresh_token": { "type": "string" },
+          "user": { "$ref": "#/components/schemas/User" }
+        }
+      },
+      "Kategori": {
+        "type": "object",
+        "properties": {
+          "kategori_id": { "type": "integer", "example": 1 },
+          "nama_kategori": { "type": "string", "example": "Infrastruktur & Fasilitas Umum" }
+        }
+      },
+      "TindakLanjut": {
+        "type": "object",
+        "properties": {
+          "tindak_lanjut_id": { "type": "integer", "example": 1 },
+          "laporan_id": { "type": "integer", "example": 1 },
+          "user_id": { "type": "integer", "example": 1 },
+          "penulis_username": { "type": "string", "example": "Pak Dukuh" },
+          "isi_catatan": { "type": "string", "example": "Perbaikan lampu PJU dijadwalkan hari Minggu pukul 08.00 WIB." },
+          "dibuat_pada": { "type": "string", "format": "date-time" },
+          "diperbarui_pada": { "type": "string", "format": "date-time" }
+        }
+      },
+      "TindakLanjutRequest": {
+        "type": "object",
+        "required": ["isi_catatan"],
+        "properties": {
+          "isi_catatan": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 300,
+            "example": "Perbaikan lampu PJU dijadwalkan hari Minggu pagi bersama teknisi dusun."
+          }
+        }
+      },
+      "Komentar": {
+        "type": "object",
+        "properties": {
+          "komentar_id": { "type": "integer", "example": 1 },
+          "laporan_id": { "type": "integer", "example": 1 },
+          "user_id": { "type": "integer", "example": 2 },
+          "username": { "type": "string", "example": "Budi Santoso" },
+          "peran": { "type": "string", "enum": ["WARGA", "PAK_DUKUH"], "example": "WARGA" },
+          "isi_komentar": { "type": "string", "example": "Terima kasih pak, warga RT 02 siap ikut bantu." },
+          "dibuat_pada": { "type": "string", "format": "date-time" }
+        }
+      },
+      "KomentarRequest": {
+        "type": "object",
+        "required": ["isi_komentar"],
+        "properties": {
+          "isi_komentar": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "example": "Siap pak, besok pagi warga RT 02 ikut kerja bakti."
+          }
+        }
+      },
+      "LaporanRingkas": {
+        "type": "object",
+        "properties": {
+          "laporan_id": { "type": "integer", "example": 1 },
+          "user_id": { "type": "integer", "example": 2 },
+          "kategori_id": { "type": "integer", "example": 1 },
+          "nama_kategori": { "type": "string", "example": "Infrastruktur & Fasilitas Umum" },
+          "judul": { "type": "string", "example": "Lampu jalan mati di pertigaan" },
+          "patokan_lokasi": { "type": "string", "example": "Depan Pos Ronda RT 02" },
+          "deskripsi": { "type": "string", "example": "Lampu PJU sudah mati sejak 3 hari lalu sehingga jalan gelap saat malam." },
+          "foto_url": { "type": "string", "example": "https://example.supabase.co/storage/v1/object/public/laporan-foto/laporan/foto.jpg" },
+          "status": { "type": "string", "enum": ["MENUNGGU", "DIPROSES", "SELESAI", "DITOLAK"], "example": "MENUNGGU" },
+          "dibuat_pada": { "type": "string", "format": "date-time" },
+          "pelapor": { "$ref": "#/components/schemas/PelaporPublik" },
+          "jumlah_voting": { "type": "integer", "example": 5 },
+          "sudah_voting": { "type": "boolean", "example": true }
+        }
+      },
+      "LaporanDetail": {
+        "allOf": [
+          { "$ref": "#/components/schemas/LaporanRingkas" },
+          {
+            "type": "object",
+            "properties": {
+              "tindak_lanjut": {
+                "nullable": true,
+                "allOf": [{ "$ref": "#/components/schemas/TindakLanjut" }]
+              },
+              "komentar": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/Komentar" }
+              }
+            }
+          }
+        ]
+      },
+      "LaporanKelola": {
+        "type": "object",
+        "properties": {
+          "laporan_id": { "type": "integer", "example": 1 },
+          "user_id": { "type": "integer", "example": 2 },
+          "kategori_id": { "type": "integer", "example": 1 },
+          "nama_kategori": { "type": "string", "example": "Infrastruktur & Fasilitas Umum" },
+          "judul": { "type": "string", "example": "Lampu jalan mati di pertigaan" },
+          "patokan_lokasi": { "type": "string", "example": "Depan Pos Ronda RT 02" },
+          "deskripsi": { "type": "string" },
+          "foto_url": { "type": "string" },
+          "status": { "type": "string", "enum": ["MENUNGGU", "DIPROSES", "SELESAI", "DITOLAK"] },
+          "dibuat_pada": { "type": "string", "format": "date-time" },
+          "pelapor": { "$ref": "#/components/schemas/PelaporPrivat" },
+          "jumlah_voting": { "type": "integer", "example": 5 },
+          "tindak_lanjut": {
+            "nullable": true,
+            "allOf": [{ "$ref": "#/components/schemas/TindakLanjut" }]
+          }
+        }
+      },
+      "StatusUpdateRequest": {
+        "type": "object",
+        "required": ["status"],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["MENUNGGU", "DIPROSES", "SELESAI", "DITOLAK"],
+            "example": "DIPROSES"
+          }
+        }
+      },
+      "RingkasanStatus": {
+        "type": "object",
+        "properties": {
+          "total": { "type": "integer", "example": 4 },
+          "menunggu": { "type": "integer", "example": 2 },
+          "diproses": { "type": "integer", "example": 1 },
+          "selesai": { "type": "integer", "example": 1 },
+          "ditolak": { "type": "integer", "example": 0 }
+        }
+      },
+      "VotingToggleResponse": {
+        "type": "object",
+        "properties": {
+          "message": { "type": "string", "example": "Dukungan berhasil ditambahkan." },
+          "data": {
+            "type": "object",
+            "properties": {
+              "laporan_id": { "type": "integer", "example": 1 },
+              "sudah_voting": { "type": "boolean", "example": true },
+              "jumlah_voting": { "type": "integer", "example": 6 }
+            }
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/auth/register": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Registrasi akun Warga baru",
+        "operationId": "registerWarga",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/RegisterRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Registrasi berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/User" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Validasi input gagal.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } },
+          "409": { "description": "Email sudah terdaftar.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Masuk satu pintu (Warga & Pak Dukuh)",
+        "operationId": "loginUser",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/LoginRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Login berhasil.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthTokenResponse" }
+              }
+            }
+          },
+          "400": { "description": "Input tidak lengkap.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } },
+          "401": { "description": "Email atau kata sandi salah.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } }
+        }
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Perbarui JWT Access Token menggunakan Refresh Token",
+        "operationId": "refreshAccessToken",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/RefreshRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Token berhasil diperbarui.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthTokenResponse" }
+              }
+            }
+          },
+          "400": { "description": "Refresh token tidak disertakan.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } },
+          "401": { "description": "Refresh token tidak valid atau kedaluwarsa.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": ["Authentication"],
+        "summary": "Ambil profil akun pengguna yang sedang masuk",
+        "operationId": "getProfilMe",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Berhasil mengambil profil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/User" }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Token tidak valid.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } }
+        }
+      }
+    },
+    "/kategori": {
+      "get": {
+        "tags": ["Kategori"],
+        "summary": "Ambil 4 kategori masalah lingkungan bawaan",
+        "operationId": "getAllKategori",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Daftar kategori berhasil diambil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": { "type": "string" },
+                    "data": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Kategori" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Token tidak valid.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } }
+        }
+      }
+    },
+    "/laporan": {
+      "get": {
+        "tags": ["Laporan"],
+        "summary": "Beranda publik: daftar laporan dengan pencarian, filter kategori, dan pengurutan",
+        "operationId": "getAllLaporan",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "search", "in": "query", "required": false, "description": "Kata kunci judul, patokan lokasi, atau deskripsi", "schema": { "type": "string" } },
+          { "name": "kategori_id", "in": "query", "required": false, "description": "ID kategori masalah", "schema": { "type": "integer" } },
+          { "name": "sort", "in": "query", "required": false, "description": "Urutan: terbaru atau voting", "schema": { "type": "string", "enum": ["terbaru", "voting"], "default": "terbaru" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar laporan berhasil diambil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": { "type": "string" },
+                    "data": { "type": "array", "items": { "$ref": "#/components/schemas/LaporanRingkas" } }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Token tidak valid.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } }
+        }
+      },
+      "post": {
+        "tags": ["Laporan"],
+        "summary": "Buat laporan masalah baru dengan 1 foto bukti (Khusus Warga)",
+        "operationId": "createLaporan",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["judul", "kategori_id", "patokan_lokasi", "deskripsi", "foto"],
+                "properties": {
+                  "judul": { "type": "string", "example": "Lampu jalan mati di pertigaan" },
+                  "kategori_id": { "type": "integer", "example": 1 },
+                  "patokan_lokasi": { "type": "string", "example": "Depan Pos Ronda RT 02" },
+                  "deskripsi": { "type": "string", "example": "Lampu PJU sudah mati sejak 3 hari lalu sehingga gelap saat malam." },
+                  "foto": { "type": "string", "format": "binary", "description": "Berkas gambar JPG atau PNG maks. 5 MB" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Laporan berhasil dikirim dengan status MENUNGGU.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/LaporanRingkas" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Validasi input atau foto gagal.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } },
+          "403": { "description": "Hanya peran WARGA yang diizinkan.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } }
+        }
+      }
+    },
+    "/laporan/saya": {
+      "get": {
+        "tags": ["Laporan"],
+        "summary": "Daftar laporan pribadi beserta ringkasan 4 status (Khusus Warga)",
+        "operationId": "getLaporanSaya",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Daftar laporan pribadi berhasil diambil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": { "type": "string" },
+                    "ringkasan": { "$ref": "#/components/schemas/RingkasanStatus" },
+                    "data": { "type": "array", "items": { "$ref": "#/components/schemas/LaporanRingkas" } }
+                  }
+                }
+              }
+            }
+          },
+          "403": { "description": "Hanya peran WARGA yang diizinkan.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } }
+        }
+      }
+    },
+    "/laporan/kelola": {
+      "get": {
+        "tags": ["Kelola (Pak Dukuh)"],
+        "summary": "Antrean laporan berdasarkan status lengkap dengan kontak pelapor (Khusus Pak Dukuh)",
+        "operationId": "getAntreanKelola",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Filter status antrean (bawaan: MENUNGGU)",
+            "schema": { "type": "string", "enum": ["MENUNGGU", "DIPROSES", "SELESAI", "DITOLAK"], "default": "MENUNGGU" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Antrean kelola berhasil diambil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": { "type": "string" },
+                    "status_filter": { "type": "string" },
+                    "ringkasan": { "$ref": "#/components/schemas/RingkasanStatus" },
+                    "data": { "type": "array", "items": { "$ref": "#/components/schemas/LaporanKelola" } }
+                  }
+                }
+              }
+            }
+          },
+          "403": { "description": "Khusus peran PAK_DUKUH.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } }
+        }
+      }
+    },
+    "/laporan/kelola/{id}": {
+      "get": {
+        "tags": ["Kelola (Pak Dukuh)"],
+        "summary": "Detail kelola terpadu beserta kontak privat pelapor (Khusus Pak Dukuh)",
+        "operationId": "getDetailKelola",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "example": 1 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detail kelola berhasil diambil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/LaporanKelola" }
+                  }
+                }
+              }
+            }
+          },
+          "403": { "description": "Khusus peran PAK_DUKUH.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } },
+          "404": { "description": "Laporan tidak ditemukan.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } }
+        }
+      }
+    },
+    "/laporan/{id}": {
+      "get": {
+        "tags": ["Laporan"],
+        "summary": "Detail laporan publik lengkap dengan banner tindak lanjut dan komentar kronologis",
+        "operationId": "getDetailLaporan",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "example": 1 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detail laporan berhasil diambil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/LaporanDetail" }
+                  }
+                }
+              }
+            }
+          },
+          "404": { "description": "Laporan tidak ditemukan.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } }
+        }
+      },
+      "put": {
+        "tags": ["Laporan"],
+        "summary": "Ubah laporan pribadi selama berstatus MENUNGGU (Khusus Warga pemilik)",
+        "operationId": "updateLaporan",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "example": 1 } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["judul", "kategori_id", "patokan_lokasi", "deskripsi"],
+                "properties": {
+                  "judul": { "type": "string" },
+                  "kategori_id": { "type": "integer" },
+                  "patokan_lokasi": { "type": "string" },
+                  "deskripsi": { "type": "string" },
+                  "foto": { "type": "string", "format": "binary", "description": "Opsional jika ingin mengganti foto" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Perubahan laporan berhasil disimpan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/LaporanRingkas" }
+                  }
+                }
+              }
+            }
+          },
+          "403": { "description": "Bukan pemilik atau status sudah tidak MENUNGGU.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } },
+          "404": { "description": "Laporan tidak ditemukan.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } }
+        }
+      },
+      "delete": {
+        "tags": ["Laporan"],
+        "summary": "Hapus laporan (Warga pemilik status MENUNGGU, atau Pak Dukuh untuk hapus spam)",
+        "operationId": "deleteLaporan",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "example": 1 } }
+        ],
+        "responses": {
+          "200": { "description": "Laporan beserta data terkait berhasil dihapus.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } },
+          "403": { "description": "Tidak memiliki izin hapus.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } },
+          "404": { "description": "Laporan tidak ditemukan.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } }
+        }
+      }
+    },
+    "/laporan/{id}/status": {
+      "patch": {
+        "tags": ["Kelola (Pak Dukuh)"],
+        "summary": "Perbarui status penanganan laporan (Khusus Pak Dukuh)",
+        "operationId": "updateStatusLaporan",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "example": 1 } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/StatusUpdateRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Status berhasil diperbarui.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/LaporanKelola" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Status tidak valid.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } },
+          "403": { "description": "Khusus peran PAK_DUKUH.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } }
+        }
+      }
+    },
+    "/laporan/{id}/tindak-lanjut": {
+      "post": {
+        "tags": ["Catatan Tindak Lanjut"],
+        "summary": "Terbitkan 1 banner pengumuman tindak lanjut resmi (Khusus Pak Dukuh)",
+        "operationId": "createTindakLanjut",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "example": 1 } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/TindakLanjutRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Banner pengumuman berhasil diterbitkan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/TindakLanjut" }
+                  }
+                }
+              }
+            }
+          },
+          "403": { "description": "Khusus peran PAK_DUKUH.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } },
+          "409": { "description": "Banner sudah ada pada laporan ini.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } }
+        }
+      },
+      "put": {
+        "tags": ["Catatan Tindak Lanjut"],
+        "summary": "Ubah isi banner catatan tindak lanjut aktif (Khusus Pak Dukuh)",
+        "operationId": "updateTindakLanjut",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "example": 1 } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/TindakLanjutRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Banner pengumuman berhasil diperbarui.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/TindakLanjut" }
+                  }
+                }
+              }
+            }
+          },
+          "403": { "description": "Khusus peran PAK_DUKUH.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } },
+          "404": { "description": "Banner tidak ditemukan.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } }
+        }
+      },
+      "delete": {
+        "tags": ["Catatan Tindak Lanjut"],
+        "summary": "Hapus banner catatan tindak lanjut aktif (Khusus Pak Dukuh)",
+        "operationId": "deleteTindakLanjut",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "example": 1 } }
+        ],
+        "responses": {
+          "200": { "description": "Banner berhasil dihapus.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } },
+          "403": { "description": "Khusus peran PAK_DUKUH.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } },
+          "404": { "description": "Banner tidak ditemukan.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } }
+        }
+      }
+    },
+    "/laporan/{id}/komentar": {
+      "get": {
+        "tags": ["Diskusi Komentar"],
+        "summary": "Ambil daftar komentar diskusi secara kronologis (terlama ke terbaru)",
+        "operationId": "getKomentarByLaporan",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "example": 1 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar komentar berhasil diambil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": { "type": "string" },
+                    "data": { "type": "array", "items": { "$ref": "#/components/schemas/Komentar" } }
+                  }
+                }
+              }
+            }
+          },
+          "404": { "description": "Laporan tidak ditemukan.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } }
+        }
+      },
+      "post": {
+        "tags": ["Diskusi Komentar"],
+        "summary": "Kirim komentar diskusi permanen (Warga & Pak Dukuh)",
+        "operationId": "createKomentar",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "example": 1 } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/KomentarRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Komentar berhasil dikirim.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/Komentar" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Isi komentar tidak valid.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } }
+        }
+      }
+    },
+    "/laporan/{id}/voting": {
+      "post": {
+        "tags": ["Voting"],
+        "summary": "Toggle dukungan upvote pada laporan (Khusus Warga)",
+        "operationId": "toggleVoting",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "example": 1 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Status dukungan berhasil diperbarui.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/VotingToggleResponse" }
+              }
+            }
+          },
+          "403": { "description": "Akun Pak Dukuh tidak dapat memberikan upvote.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } },
+          "404": { "description": "Laporan tidak ditemukan.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } }
+        }
+      }
+    }
+  }
+}
