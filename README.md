@@ -67,7 +67,10 @@ Seeder otomatis (`npm run seed` / dijalankan otomatis saat inisialisasi database
    - `SUPABASE_URL=<url-project-supabase>`
    - `SUPABASE_SERVICE_ROLE_KEY=<service-role-key>`
    - `SUPABASE_BUCKET=laporan-foto`
-4. Setelah deploy selesai, buka `https://<domain-vercel-anda>/api-docs` untuk pengujian online.
+4. Setelah deploy selesai, layanan online dapat diakses di:
+   - **Base URL:** `https://0163-lapor-warga-pws.vercel.app`
+   - **Swagger UI Online:** `https://0163-lapor-warga-pws.vercel.app/api-docs`
+   - **OpenAPI JSON:** `https://0163-lapor-warga-pws.vercel.app/openapi.json`
 
 ---
 
@@ -99,4 +102,4 @@ Berikut adalah linimasa pengembangan proyek backend **LaporWarga** berdasarkan r
 - [x] API Catatan Tindak Lanjut (1 Banner Resmi Pak Dukuh)
 - [x] API Diskusi Komentar & Voting Upvote Toggle
 - [x] Dokumentasi Swagger / OpenAPI (`/api-docs` & `/openapi.json`) + Smoke Test 20/20 Route
-- [ ] Deployment Produksi ke Vercel & Supabase (pengujian live online)
+- [x] Deployment Produksi ke Vercel & Supabase (`https://0163-lapor-warga-pws.vercel.app/api-docs`)
